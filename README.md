@@ -1,21 +1,12 @@
-**Стек:** `C#` • `.NET 8` • `JavaScript` • `HTML/CSS` • `Windows API`
-
-![C#](https://shields.io)
-![.NET 8](https://shields.io)
-![JavaScript](https://shields.io)
-![HTML5](https://shields.io)
-![CSS3](https://shields.io)
-![Windows](https://shields.io)
-
-
-![C#](https://shields.io)
-![.NET](https://shields.io)
-![JavaScript](https://shields.io)
-![Platform](https://shields.io)
-![License](https://shields.io)
 
 
 # 🏠 SkyClerik Home DOCK v2
+
+![Static Badge](https://img.shields.io/badge/Language-C%23-239120?style=flat&logoColor=white)
+![Static Badge](https://img.shields.io/badge/Framework-.NET_8-512BD4?style=flat&logoColor=white)
+![Static Badge](https://img.shields.io/badge/Frontend-JavaScript-F7DF1E?style=flat&logoColor=white)
+![Static Badge](https://img.shields.io/badge/Platform-Windows_x64-0078D6?style=flat&logoColor=white)
+
 
 **Локальное стартовое окно, лаунчер программ и персональный хаб для заметок в виде автономного приложения для Windows.**
 

@@ -52,7 +52,7 @@ syncAppInfo();
 
 
 // Хелпер: превращает имя файла ("google.png") в путь внутри папки текущей вкладки, а URL оставляет как есть
-window.resolveTabAsset = function(iconValue, tabDir = window.CURRENT_TAB_DIR) {
+window.resolveTabAsset = function (iconValue, tabDir = window.CURRENT_TAB_DIR) {
   if (!iconValue) return '';
   const val = iconValue.trim();
   if (/^(https?:\/\/|data:|\/)/i.test(val)) {
@@ -62,7 +62,7 @@ window.resolveTabAsset = function(iconValue, tabDir = window.CURRENT_TAB_DIR) {
 };
 
 // Хелпер: отправка обновленного массива данных в data.json через server
-window.saveTabData = async function(jsonPath, dataArray) {
+window.saveTabData = async function (jsonPath, dataArray) {
   const statusText = document.getElementById('status-text');
   statusText.textContent = 'Сохранение...';
   try {
@@ -81,7 +81,7 @@ window.saveTabData = async function(jsonPath, dataArray) {
 };
 
 // Хелпер: обновление счетчика карточек в шапке
-window.updateDockCounter = function() {
+window.updateDockCounter = function () {
   const tabContent = document.getElementById('tab-content');
   const linkCount = document.getElementById('link-count');
   if (!tabContent || !linkCount) return;
@@ -92,7 +92,7 @@ window.updateDockCounter = function() {
 
 
 // Глобальное всплывающее уведомление внизу экрана (по умолчанию на 10 секунд)
-window.showDockToast = function(title, message, duration = 10000) {
+window.showDockToast = function (title, message, duration = 10000) {
   let container = document.getElementById('dock-toast-container');
   if (!container) {
     container = document.createElement('div');
@@ -129,7 +129,7 @@ let DOCK_TOAST_ERR_IMG = 'resources/home_image.png';
 fetch('manifest.json')
   .then(r => r.ok ? r.json() : null)
   .then(m => { if (m && m.toast_error_image) DOCK_TOAST_ERR_IMG = m.toast_error_image; })
-  .catch(() => {});
+  .catch(() => { });
 
 // Автоматический перехват битых картинок (404 / блокировка хостинга) на всех вкладках
 window.addEventListener('error', (e) => {
@@ -591,6 +591,27 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
+      // === НАЧАЛО: Запуск фоновых скриптов (bg.js) для всех добавленных вкладок ===
+      cachedTabs.forEach(async tab => {
+        const dir = tab.dir || tab.id; // tab.dir уже содержит "tabs/16_debug"
+        if (!dir || window[`__bgLoaded_${dir}`]) return;
+        window[`__bgLoaded_${dir}`] = true;
+
+        try {
+          const manifestRes = await fetch(`${dir}/manifest.json?v=${Date.now()}`);
+          if (!manifestRes.ok) return;
+          const manifest = await manifestRes.json();
+
+          // Грузим bg.js ТОЛЬКО если в manifest.json вкладки указано "hasBg": true
+          if (manifest.hasBg) {
+            const bgScript = document.createElement('script');
+            bgScript.src = `${dir}/bg.js?v=${Date.now()}`;
+            document.body.appendChild(bgScript);
+          }
+        } catch (e) { /* игнорируем вкладки без манифеста */ }
+      });
+      // === КОНЕЦ: Запуск фоновых скриптов ===
+
       const savedTabId = localStorage.getItem('homedock-active-tab');
       let tabToOpen = cachedTabs.find(t => t.id === savedTabId) || cachedTabs[0];
       localStorage.setItem('homedock-active-tab', tabToOpen.id);
@@ -660,10 +681,10 @@ async function controlServer(action) {
   if (action === 'shutdown') {
     statusText.textContent = 'Сервер остановлен';
     if (statusDot) statusDot.style.background = '#ff4444';
-    await fetch('/api/shutdown', { method: 'POST' }).catch(() => {});
+    await fetch('/api/shutdown', { method: 'POST' }).catch(() => { });
   } else if (action === 'restart') {
     statusText.textContent = 'Перезапуск сервера...';
-    await fetch('/api/restart', { method: 'POST' }).catch(() => {});
+    await fetch('/api/restart', { method: 'POST' }).catch(() => { });
     setTimeout(() => location.reload(), 1000);
   }
 }

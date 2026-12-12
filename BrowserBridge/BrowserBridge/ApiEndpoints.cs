@@ -71,6 +71,10 @@ namespace HomeDockServer
                 var tabs = await browserTabs.GetOpenBrowserTabsAsync(req.Headers.UserAgent.ToString());
                 return Results.Ok(tabs);
             });
+
+            // 8. Характеристики и состояние ПК
+            app.MapGet("/api/system-info", (SystemInteractionService sysService) => Results.Ok(sysService.GetDetailedSystemInfo()));
+
         }
 
         private static void MapPostEndpoints(WebApplication app, MainTrayForm trayForm)

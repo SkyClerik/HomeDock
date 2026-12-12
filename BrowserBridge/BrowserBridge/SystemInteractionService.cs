@@ -1,7 +1,8 @@
 ﻿using System.Diagnostics;
-using System.Text.Json;
-using System.Net.Http;
 using System.IO;
+using System.Management;
+using System.Net.Http;
+using System.Text.Json;
 
 namespace HomeDockServer
 {
@@ -16,10 +17,10 @@ namespace HomeDockServer
         };
 
         // Внутри класса SystemInteractionService:
-        private static readonly HashSet<string> SupportedBrowsers = new(StringComparer.OrdinalIgnoreCase)
-        {
-            "chrome", "msedge", "brave", "opera", "browser", "vivaldi", "firefox"
-        };
+        //private static readonly HashSet<string> SupportedBrowsers = new(StringComparer.OrdinalIgnoreCase)
+        //{
+        //    "chrome", "msedge", "brave", "opera", "browser", "vivaldi", "firefox"
+        //};
 
         public SystemInteractionService()
         {
@@ -207,6 +208,137 @@ namespace HomeDockServer
             {
                 return (false, null, $"{ex.Message} [URL: {apiUrl}]");
             }
+        }
+
+
+
+        // Получение информации о системе
+        public object GetDetailedSystemInfo()
+        {
+            var info = new Dictionary<string, object>();
+
+            // 1. ОС и Аптайм
+            using (var searcher = new ManagementObjectSearcher("SELECT Caption, Version, OSArchitecture, LastBootUpTime, TotalVisibleMemorySize, FreePhysicalMemory FROM Win32_OperatingSystem"))
+            {
+                foreach (ManagementObject obj in searcher.Get())
+                {
+                    var bootTime = ManagementDateTimeConverter.ToDateTime(obj["LastBootUpTime"].ToString()!);
+                    var uptime = DateTime.Now - bootTime;
+                    double totalRamGb = Math.Round(Convert.ToDouble(obj["TotalVisibleMemorySize"]) / (1024 * 1024), 2);
+                    double freeRamGb = Math.Round(Convert.ToDouble(obj["FreePhysicalMemory"]) / (1024 * 1024), 2);
+
+                    info["os"] = new
+                    {
+                        name = obj["Caption"]?.ToString()?.Trim(),
+                        version = obj["Version"]?.ToString(),
+                        arch = obj["OSArchitecture"]?.ToString(),
+                        uptime = $"{uptime.Days}д {uptime.Hours}ч {uptime.Minutes}м",
+                        totalRamGb,
+                        usedRamGb = Math.Round(totalRamGb - freeRamGb, 2),
+                        ramLoadPercent = Math.Round(((totalRamGb - freeRamGb) / totalRamGb) * 100, 1)
+                    };
+                }
+            }
+
+            // 2. Процессор и текущая нагрузка
+            using (var searcher = new ManagementObjectSearcher("SELECT Name, NumberOfCores, NumberOfLogicalProcessors, MaxClockSpeed, LoadPercentage FROM Win32_Processor"))
+            {
+                foreach (ManagementObject obj in searcher.Get())
+                {
+                    info["cpu"] = new
+                    {
+                        name = obj["Name"]?.ToString()?.Trim(),
+                        cores = obj["NumberOfCores"],
+                        threads = obj["NumberOfLogicalProcessors"],
+                        maxClockMhz = obj["MaxClockSpeed"],
+                        loadPercent = obj["LoadPercentage"] ?? 0
+                    };
+                }
+            }
+
+            // 3. Видеокарты и версии драйверов
+            var gpus = new List<object>();
+            using (var searcher = new ManagementObjectSearcher("SELECT Name, DriverVersion, DriverDate, AdapterRAM, CurrentHorizontalResolution, CurrentVerticalResolution, CurrentRefreshRate FROM Win32_VideoController"))
+            {
+                foreach (ManagementObject obj in searcher.Get())
+                {
+                    double vramGb = obj["AdapterRAM"] != null ? Math.Round(Convert.ToDouble(obj["AdapterRAM"]) / (1024 * 1024 * 1024), 2) : 0;
+                    string rawDate = obj["DriverDate"]?.ToString() ?? "";
+                    string driverDate = rawDate.Length >= 8 ? $"{rawDate[6..8]}.{rawDate[4..6]}.{rawDate[0..4]}" : "Н/Д";
+
+                    gpus.Add(new
+                    {
+                        name = obj["Name"]?.ToString(),
+                        driverVersion = obj["DriverVersion"]?.ToString(),
+                        driverDate,
+                        vramGb,
+                        resolution = $"{obj["CurrentHorizontalResolution"]}x{obj["CurrentVerticalResolution"]} @ {obj["CurrentRefreshRate"]}Hz"
+                    });
+                }
+            }
+            info["gpus"] = gpus;
+
+            // 4. Материнская плата и BIOS
+            using (var searcher = new ManagementObjectSearcher("SELECT Manufacturer, Product FROM Win32_BaseBoard"))
+            {
+                foreach (ManagementObject obj in searcher.Get())
+                {
+                    info["motherboard"] = $"{obj["Manufacturer"]} {obj["Product"]}";
+                }
+            }
+
+            // 5. Физические и логические диски
+            var drives = new List<object>();
+            foreach (var d in DriveInfo.GetDrives().Where(d => d.IsReady))
+            {
+                double totalGb = Math.Round(d.TotalSize / (1024.0 * 1024 * 1024), 1);
+                double freeGb = Math.Round(d.AvailableFreeSpace / (1024.0 * 1024 * 1024), 1);
+                drives.Add(new
+                {
+                    name = d.Name,
+                    label = string.IsNullOrWhiteSpace(d.VolumeLabel) ? "Локальный диск" : d.VolumeLabel,
+                    format = d.DriveFormat,
+                    type = d.DriveType.ToString(),
+                    totalGb,
+                    freeGb,
+                    usedPercent = Math.Round(((totalGb - freeGb) / totalGb) * 100, 1)
+                });
+            }
+            info["drives"] = drives;
+
+            // 6. Оценка производительности Windows (WinSAT)
+            using (var searcher = new ManagementObjectSearcher("SELECT CPUScore, MemoryScore, GraphicsScore, D3DScore, DiskScore, WinSPRLevel FROM Win32_WinSAT"))
+            {
+                foreach (ManagementObject obj in searcher.Get())
+                {
+                    info["winsat"] = new
+                    {
+                        baseScore = obj["WinSPRLevel"],
+                        cpu = obj["CPUScore"],
+                        memory = obj["MemoryScore"],
+                        graphics = obj["GraphicsScore"],
+                        gamingGraphics = obj["D3DScore"],
+                        disk = obj["DiskScore"]
+                    };
+                }
+            }
+
+            // 7. Проблемные устройства / драйверы (где статус != OK)
+            var problemDevices = new List<object>();
+            using (var searcher = new ManagementObjectSearcher("SELECT Name, ConfigManagerErrorCode FROM Win32_PnPEntity WHERE ConfigManagerErrorCode <> 0"))
+            {
+                foreach (ManagementObject obj in searcher.Get())
+                {
+                    problemDevices.Add(new
+                    {
+                        name = obj["Name"]?.ToString(),
+                        errorCode = obj["ConfigManagerErrorCode"]
+                    });
+                }
+            }
+            info["problemDevices"] = problemDevices;
+
+            return info;
         }
     }
 }

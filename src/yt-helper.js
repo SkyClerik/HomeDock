@@ -162,4 +162,43 @@ document.addEventListener('DOMContentLoaded', async () => {
       statusEl.textContent = '❌ Не удалось скопировать JSON в буфер.';
     }
   });
+
+  window.extractYouTubeId = extractYouTubeId;
+
+  window.parseYouTubeCard = async function (rawUrl, fallbackTitle = '') {
+    const vid = extractYouTubeId(rawUrl);
+    if (!vid) return null;
+
+    const ytHost = ['https://', 'www.', 'youtube', '.com'].join('');
+    const imgHost = ['https://', 'img.', 'youtube', '.com/vi/'].join('');
+
+    const watchUrl = ytHost + '/watch?v=' + vid;
+    const hqUrl = imgHost + vid + '/hqdefault.jpg';
+
+    let title = fallbackTitle || ('YouTube (' + vid + ')');
+    let author = '';
+    let channelUrl = '';
+
+    try {
+      const res = await fetch('/api/yt-oembed?url=' + encodeURIComponent(watchUrl));
+      const result = await res.json();
+      if (result && result.status === 'ok' && result.data) {
+        if (result.data.title) title = result.data.title;
+        if (result.data.author_name) author = result.data.author_name;
+        if (result.data.author_url) channelUrl = result.data.author_url;
+      }
+    } catch (e) { }
+
+    const authorLine = author ? ('Канал: ' + author) : '';
+    const channelLine = channelUrl ? (' (' + channelUrl + ')') : '';
+
+    return {
+      name: title,
+      url: watchUrl,
+      icon: hqUrl,
+      category: 'YOUTUBE',
+      tag: 'video',
+      description: (authorLine + channelLine).trim()
+    };
+  };
 });

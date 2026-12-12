@@ -4,23 +4,24 @@ const HELPER_DIR = 'helper/';
 const HELPER_ARTS = {
   default: 'https://raw.githubusercontent.com/SkyClerik/HomeDock/main/docs/default.webp',
   welcome: 'https://raw.githubusercontent.com/SkyClerik/HomeDock/main/docs/welcome.webp',
-  update:  'https://raw.githubusercontent.com/SkyClerik/HomeDock/main/docs/update.webp', // заменишь на арт обновления
-  error:   'https://raw.githubusercontent.com/SkyClerik/HomeDock/main/docs/error.webp'  // заменишь на злой/грустный арт
+  update:  'https://raw.githubusercontent.com/SkyClerik/HomeDock/main/docs/update.webp',
+  error:   'https://raw.githubusercontent.com/SkyClerik/HomeDock/main/docs/error.webp',
+  work:    'https://raw.githubusercontent.com/SkyClerik/HomeDock/main/docs/attention.webp'
 };
+window.HELPER_ARTS = HELPER_ARTS;
 
 window.showHelper = async function (options = {}) {
   const {
-    contentFile = 'welcome.html', // Имя файла внутри папки helper/
+    contentFile = 'welcome.html',
+    html = null, // Если передан html напрямую — не грузим файл
     title = '👋 Добро пожаловать в Home DOCK',
-    artUrl = HELPER_ARTS.default,                // Прямая ссылка (если нужно переопределить mood)
+    artUrl = HELPER_ARTS.default,
     buttonText = 'Понятно',
+    buttons = null, // Массив кнопок: [{ text, primary, onClick }]
     onClose = null
   } = options;
 
   const cssPath = `${HELPER_DIR}tutorial.css`;
-  const filePath = contentFile.startsWith(HELPER_DIR) ? contentFile : `${HELPER_DIR}${contentFile}`;
-
-  // Подключаем стили из папки helper/
   if (!document.querySelector(`link[href="${cssPath}"]`)) {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
@@ -28,19 +29,20 @@ window.showHelper = async function (options = {}) {
     document.head.appendChild(link);
   }
 
-  // Загружаем текст (поддерживает .html и .md)
-  let bodyHtml = `<p>Файл <code>${filePath}</code> не найден.</p>`;
-  try {
-    const textRes = await fetch(filePath);
-    if (textRes.ok) {
-      const rawText = await textRes.text();
-      if (filePath.endsWith('.md') && typeof marked !== 'undefined') {
-        bodyHtml = marked.parse(rawText);
-      } else {
-        bodyHtml = rawText;
+  let bodyHtml = html;
+  if (bodyHtml === null) {
+    const filePath = contentFile.startsWith(HELPER_DIR) ? contentFile : `${HELPER_DIR}${contentFile}`;
+    bodyHtml = `<p>Файл <code>${filePath}</code> не найден.</p>`;
+    try {
+      const textRes = await fetch(filePath);
+      if (textRes.ok) {
+        const rawText = await textRes.text();
+        bodyHtml = (filePath.endsWith('.md') && typeof marked !== 'undefined')
+          ? marked.parse(rawText)
+          : rawText;
       }
-    }
-  } catch (e) {}
+    } catch (e) {}
+  }
 
   const existing = document.getElementById('vn-helper-modal');
   if (existing) existing.remove();
@@ -48,6 +50,17 @@ window.showHelper = async function (options = {}) {
   const modal = document.createElement('div');
   modal.id = 'vn-helper-modal';
   modal.className = 'settings-modal-backdrop open';
+
+  const btnList = Array.isArray(buttons) && buttons.length > 0
+    ? buttons
+    : [{ text: buttonText, primary: true, onClick: onClose }];
+
+  const footerButtonsHtml = btnList.map((b, idx) => `
+    <button type="button" class="${b.primary !== false ? 'settings-save-btn' : 'srv-btn'}" data-vn-btn="${idx}">
+      ${b.text}
+    </button>
+  `).join('');
+
   modal.innerHTML = `
     <div class="settings-modal vn-modal-box">
       <div class="vn-left-art">
@@ -63,23 +76,26 @@ window.showHelper = async function (options = {}) {
           ${bodyHtml}
         </div>
 
-        <div class="vn-footer">
-          <button type="button" class="settings-save-btn" id="tut-close-btn">
-            ${buttonText}
-          </button>
+        <div class="vn-footer" style="display: flex; gap: 10px; justify-content: flex-end;">
+          ${footerButtonsHtml}
         </div>
       </div>
     </div>
   `;
   document.body.appendChild(modal);
 
-  document.getElementById('tut-close-btn').addEventListener('click', async () => {
-    modal.remove();
-    if (typeof onClose === 'function') {
-      await onClose();
-    }
+  modal.querySelectorAll('[data-vn-btn]').forEach(btnEl => {
+    btnEl.addEventListener('click', async () => {
+      const idx = Number(btnEl.getAttribute('data-vn-btn'));
+      const cfg = btnList[idx];
+      modal.remove();
+      if (cfg && typeof cfg.onClick === 'function') {
+        await cfg.onClick();
+      }
+    });
   });
 };
+
 
 document.addEventListener('DOMContentLoaded', async () => {
   const SETTINGS_FILE = 'settings.json';

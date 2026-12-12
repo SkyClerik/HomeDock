@@ -1,3 +1,15 @@
+# Python
 __pycache__/
+
+# HomeDock backups
 **/backups/
 src/backups/
+
+# Visual Studio & .NET / C# build & publish artifacts
+.vs/
+**/bin/
+**/obj/
+**/publish*/
+*.user
+*.suo
+*.cache

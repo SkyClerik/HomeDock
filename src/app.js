@@ -61,7 +61,7 @@ window.resolveTabAsset = function(iconValue, tabDir = window.CURRENT_TAB_DIR) {
   return `${tabDir}/${val}`;
 };
 
-// Хелпер: отправка обновленного массива данных в data.json через server.py
+// Хелпер: отправка обновленного массива данных в data.json через server
 window.saveTabData = async function(jsonPath, dataArray) {
   const statusText = document.getElementById('status-text');
   statusText.textContent = 'Сохранение...';
@@ -124,23 +124,85 @@ window.showDockToast = function(title, message, duration = 10000) {
 };
 
 // Автоматический перехват битых картинок (404 / блокировка хостинга) на всех вкладках
+// Загружаем настройку картинки для тоста из manifest.json один раз
+let DOCK_TOAST_ERR_IMG = 'resources/home_image.png';
+fetch('manifest.json')
+  .then(r => r.ok ? r.json() : null)
+  .then(m => { if (m && m.toast_error_image) DOCK_TOAST_ERR_IMG = m.toast_error_image; })
+  .catch(() => {});
+
+// Автоматический перехват битых картинок (404 / блокировка хостинга) на всех вкладках
 window.addEventListener('error', (e) => {
   const target = e.target;
   if (target && target.tagName === 'IMG') {
-    const brokenSrc = target.getAttribute('src') || 'неизвестный адрес';
-    // Игнорируем предпросмотр в окне YouTube, если видео без обложки
+    // Защита от зацикливания, если сама картинка тоста не найдена
+    if (target.dataset.isToastIcon) return;
     if (target.id === 'yt-preview-img') return;
 
+    const brokenSrc = target.getAttribute('src') || 'неизвестный адрес';
     const card = target.closest('.card');
-    const cardTitle = card ? (card.querySelector('.card-title')?.textContent || 'Карточка') : 'Изображение';
+    const titleEl = card ? card.querySelector('.card-title') : null;
+    const cardTitle = titleEl ? (titleEl.getAttribute('title') || titleEl.textContent || 'Карточка').trim() : 'Изображение';
+
+    // Генерируем уникальный ID для привязки кнопок в только что созданном тосте
+    const actionId = 'toast-act-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
+
+    const bodyHtml = `
+      <div style="display:flex; gap:12px; align-items:flex-start; margin-top:4px;">
+        <img data-is-toast-icon="1" src="${DOCK_TOAST_ERR_IMG}" alt=""
+             onerror="this.style.display='none'"
+             style="width:100px; height:100px; border-radius:6px; object-fit:cover; flex-shrink:0; border:1px solid rgba(255,255,255,0.12);">
+        <div style="min-width:0; flex:1;">
+          <div>Файл не найден (404) или заблокирован сайтом:</div>
+          <div style="opacity:0.75; font-size:11px; word-break:break-all; margin-top:2px;">${brokenSrc}</div>
+          <div id="${actionId}" style="display:flex; gap:6px; margin-top:8px; flex-wrap:wrap;">
+            ${card ? `<button type="button" data-act="locate" style="padding:4px 8px; border-radius:6px; border:1px solid rgba(255,255,255,0.2); background:rgba(255,255,255,0.08); color:#fff; cursor:pointer; font-size:11px;">🔍 Показать</button>` : ''}
+            ${card ? `<button type="button" data-act="copy" style="padding:4px 8px; border-radius:6px; border:1px solid rgba(255,255,255,0.2); background:rgba(255,255,255,0.08); color:#fff; cursor:pointer; font-size:11px;">📋 Копировать имя</button>` : ''}
+          </div>
+        </div>
+      </div>
+    `;
 
     window.showDockToast(
       `⚠️ Картинка не загрузилась (${cardTitle})`,
-      `Файл не найден (404) или заблокирован сайтом:<br><span style="opacity: 0.75; font-size: 11px;">${brokenSrc}</span>`,
+      bodyHtml,
       10000
     );
+
+    // Навешиваем обработчики на кнопки внутри созданного тоста
+    const actBox = document.getElementById(actionId);
+    if (actBox && card) {
+      const btnLocate = actBox.querySelector('[data-act="locate"]');
+      if (btnLocate) {
+        btnLocate.onclick = () => {
+          const catBlock = card.closest('.cat-block');
+          if (catBlock && catBlock.classList.contains('collapsed')) {
+            catBlock.classList.remove('collapsed');
+          }
+          card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          const prevOutline = card.style.outline;
+          const prevShadow = card.style.boxShadow;
+          card.style.outline = '2px solid #a855f7';
+          card.style.boxShadow = '0 0 22px rgba(168, 85, 247, 0.65)';
+          setTimeout(() => {
+            card.style.outline = prevOutline;
+            card.style.boxShadow = prevShadow;
+          }, 2500);
+        };
+      }
+
+      const btnCopy = actBox.querySelector('[data-act="copy"]');
+      if (btnCopy) {
+        btnCopy.onclick = async () => {
+          await navigator.clipboard.writeText(cardTitle);
+          btnCopy.textContent = '✅ Скопировано';
+          setTimeout(() => { btnCopy.textContent = '📋 Копировать имя'; }, 1200);
+        };
+      }
+    }
   }
 }, true);
+
 
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -289,7 +351,7 @@ document.addEventListener('DOMContentLoaded', () => {
             saveBtn.textContent = '💾 Сохранить';
           }
         } catch (e) {
-          alert('Нет связи с server.py');
+          alert('Нет связи с server');
           saveBtn.disabled = false;
           saveBtn.textContent = '💾 Сохранить';
         }
@@ -510,7 +572,7 @@ document.addEventListener('DOMContentLoaded', () => {
           trashBtn.disabled = false;
         }
       } catch (e) {
-        alert('Нет связи с server.py');
+        alert('Нет связи с server');
         trashBtn.disabled = false;
       }
     }
@@ -587,7 +649,7 @@ async function runLocalApp(exePath, args = '') {
     const data = await res.json();
     statusText.textContent = data.status === 'ok' ? `Запущено: ${exePath}` : `Ошибка: ${data.message}`;
   } catch (err) {
-    statusText.textContent = 'Нет связи с server.py';
+    statusText.textContent = 'Нет связи с server';
   }
 }
 
